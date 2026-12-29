@@ -7,6 +7,8 @@ import com.notification.enums.*;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -40,5 +42,32 @@ public class NotificationService{
                 notification.getCreatedAt()
         );
 
+    }
+
+    public List<NotificationResponse> getAllNotifications(){
+
+        return notifications.values().stream().map(this::convertToResponse).toList();
+    }
+
+    private NotificationResponse convertToResponse(Notification notification){
+
+        return new NotificationResponse(
+                notification.getId(),
+                notification.getRecipient(),
+                notification.getChannel(),
+                notification.getSubject(),
+                notification.getMessage(),
+                notification.getStatus(),
+                notification.getCreatedAt()
+        );
+    }
+
+    public NotificationResponse getNotificationById(UUID id) {
+        Notification notification = notifications.get(id);
+
+        if (notification == null) {
+            throw new NoSuchElementException("NOtification not found");
+        }
+        return convertToResponse(notification);
     }
 }
