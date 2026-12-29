@@ -6,6 +6,7 @@ import com.notification.service.NotificationService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import com.notification.enums.NotificationStatus;
 
 import java.util.List;
 import java.util.UUID;
@@ -41,5 +42,17 @@ public class NotificationController{
     public ResponseEntity<NotificationResponse> getNotificationBYId(
             @PathVariable UUID id) {
         return ResponseEntity.ok(notificationService.getNotificationById(id));
+    }
+//pathvariable annotation extracts id from url
+//requestparameter extracts query parameter
+
+    @PatchMapping("/{id}/status")
+    public ResponseEntity<NotificationResponse> updateStatus(
+            @PathVariable UUID id, @RequestParam NotificationStatus status
+    )
+
+    {
+        NotificationResponse response = notificationService.updateStatus(id, status);
+        return ResponseEntity.ok(response);
     }
 }

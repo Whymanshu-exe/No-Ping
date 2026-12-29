@@ -70,4 +70,16 @@ public class NotificationService{
         }
         return convertToResponse(notification);
     }
+
+    public NotificationResponse updateStatus(
+            UUID id,NotificationStatus status){
+
+        Notification notification = notifications.get(id);
+
+        if(notification == null ){
+            throw new NoSuchElementException("Notification not found");
+        }
+        notification.setStatus(status);
+        return convertToResponse(notification);
+    }
 }
