@@ -31,4 +31,10 @@ public class GlobalExceptionHandler{
 
     }
 
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<Map<String,String>> handleInvalidTransition(IllegalStateException exception){
+
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error",exception.getMessage()));
+    }
+
 }

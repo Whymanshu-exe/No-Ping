@@ -66,20 +66,38 @@ public class NotificationService{
         Notification notification = notifications.get(id);
 
         if (notification == null) {
-            throw new NoSuchElementException("NOtification not found");
+            throw new NoSuchElementException("Notification not found");
         }
         return convertToResponse(notification);
     }
 
     public NotificationResponse updateStatus(
-            UUID id,NotificationStatus status){
+            UUID id,NotificationStatus newStatus){
 
         Notification notification = notifications.get(id);
 
         if(notification == null ){
             throw new NoSuchElementException("Notification not found");
         }
-        notification.setStatus(status);
+
+        NotificationStatus currentStatus = notification.getStatus();
+
+
+            boolean validTransition = switch(currentStatus){
+            case PENDING ->
+                    newStatus == NotificationStatus.PROCESSING;
+            case PROCESSING ->
+                newStatus == NotificationStatus.SENT ||
+                newStatus == NotificationStatus.FAILED;
+            case FAILED ->
+                newStatus == NotificationStatus.PROCESSING;
+            case SENT -> false;
+        };
+
+            if(!validTransition){
+                throw new IllegalStateException("invalid status transition:  "+ currentStatus + " -> "+newStatus);
+            }
+        notification.setStatus(newStatus);
         return convertToResponse(notification);
     }
 }
