@@ -2,7 +2,7 @@ package com.notification.controllers;
 
 import com.notification.dto.*;
 import com.notification.service.NotificationService;
-
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -23,7 +23,7 @@ public class NotificationController{
 
     @PostMapping
     public ResponseEntity<NotificationResponse> createNotification(
-            @RequestBody NotificationRequest request)
+            @Valid @RequestBody NotificationRequest request)
     {
         NotificationResponse response = notificationService.createNotification(request);
 

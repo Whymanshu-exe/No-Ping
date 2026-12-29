@@ -1,5 +1,6 @@
 com/notification/model/Notification.class
 com/notification/NotificationEngineApplication.class
+com/notification/exception/GlobalExceptionHandler.class
 com/notification/controllers/NotificationController.class
 com/notification/dto/NotificationResponse.class
 com/notification/service/NotificationService.class
