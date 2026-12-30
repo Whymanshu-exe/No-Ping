@@ -3,19 +3,26 @@ package com.notification.service;
 import com.notification.dto.*;
 import com.notification.model.*;
 import com.notification.enums.*;
+import com.notification.repository.NotificationRepository;
 
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
-import java.util.List;
-import java.util.NoSuchElementException;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.*;
 
 @Service
-public class NotificationService{
+public class NotificationService {
 
-    private final ConcurrentHashMap<UUID,Notification> notifications = new ConcurrentHashMap<>();
+    private final NotificationRepository notificationRepository;
+
+    public NotificationService(
+            NotificationRepository notificationRepository) {
+
+        this.notificationRepository = notificationRepository;
+    }
+
+
+    // CREATE NOTIFICATION
 
     public NotificationResponse createNotification(
             NotificationRequest request) {
@@ -30,74 +37,105 @@ public class NotificationService{
         notification.setStatus(NotificationStatus.PENDING);
         notification.setCreatedAt(LocalDateTime.now());
 
-        notifications.put(notification.getId(),notification);
+        notificationRepository.save(notification);
 
-        return new NotificationResponse(
-                notification.getId(),
-                notification.getRecipient(),
-                notification.getChannel(),
-                notification.getSubject(),
-                notification.getMessage(),
-                notification.getStatus(),
-                notification.getCreatedAt()
-        );
-
-    }
-
-    public List<NotificationResponse> getAllNotifications(){
-
-        return notifications.values().stream().map(this::convertToResponse).toList();
-    }
-
-    private NotificationResponse convertToResponse(Notification notification){
-
-        return new NotificationResponse(
-                notification.getId(),
-                notification.getRecipient(),
-                notification.getChannel(),
-                notification.getSubject(),
-                notification.getMessage(),
-                notification.getStatus(),
-                notification.getCreatedAt()
-        );
-    }
-
-    public NotificationResponse getNotificationById(UUID id) {
-        Notification notification = notifications.get(id);
-
-        if (notification == null) {
-            throw new NoSuchElementException("Notification not found");
-        }
         return convertToResponse(notification);
     }
 
+
+    // GET ALL NOTIFICATIONS
+
+    public List<NotificationResponse> getAllNotifications() {
+
+        return notificationRepository.findAll()
+                .stream()
+                .map(this::convertToResponse)
+                .toList();
+    }
+
+
+    // GET NOTIFICATION BY ID
+
+    public NotificationResponse getNotificationById(UUID id) {
+
+        Notification notification = notificationRepository.findById(id)
+                .orElseThrow(() ->
+                        new NoSuchElementException("Notification not found")
+                );
+
+        return convertToResponse(notification);
+    }
+
+
+    // UPDATE STATUS
+
     public NotificationResponse updateStatus(
-            UUID id,NotificationStatus newStatus){
+            UUID id,
+            NotificationStatus newStatus) {
 
-        Notification notification = notifications.get(id);
-
-        if(notification == null ){
-            throw new NoSuchElementException("Notification not found");
-        }
+        Notification notification = notificationRepository.findById(id)
+                .orElseThrow(() ->
+                        new NoSuchElementException("Notification not found")
+                );
 
         NotificationStatus currentStatus = notification.getStatus();
 
+        boolean validTransition = switch (currentStatus) {
 
-            boolean validTransition = switch(currentStatus){
             case PENDING ->
                     newStatus == NotificationStatus.PROCESSING;
+
             case PROCESSING ->
-                newStatus == NotificationStatus.SENT ||
-                newStatus == NotificationStatus.FAILED;
+                    newStatus == NotificationStatus.SENT ||
+                            newStatus == NotificationStatus.FAILED;
+
             case FAILED ->
-                newStatus == NotificationStatus.PROCESSING;
+                    newStatus == NotificationStatus.PROCESSING;
+
             case SENT -> false;
         };
 
-            if(!validTransition){
-                throw new IllegalStateException("invalid status transition:  "+ currentStatus + " -> "+newStatus);
-            }
+        if (!validTransition) {
+            throw new IllegalStateException(
+                    "Invalid status transition: "
+                            + currentStatus + " -> " + newStatus
+            );
+        }
+
         notification.setStatus(newStatus);
+
+        notificationRepository.update(notification);
+
         return convertToResponse(notification);
+    }
+
+
+    // DELETE NOTIFICATION
+
+    public void deleteNotification(UUID id) {
+
+        notificationRepository.findById(id)
+                .orElseThrow(() ->
+                        new NoSuchElementException("Notification not found")
+                );
+
+        notificationRepository.delete(id);
+    }
+
+
+    // ENTITY TO RESPONSE DTO
+
+    private NotificationResponse convertToResponse(
+            Notification notification) {
+
+        return new NotificationResponse(
+                notification.getId(),
+                notification.getRecipient(),
+                notification.getChannel(),
+                notification.getSubject(),
+                notification.getMessage(),
+                notification.getStatus(),
+                notification.getCreatedAt()
+        );
     }
 }

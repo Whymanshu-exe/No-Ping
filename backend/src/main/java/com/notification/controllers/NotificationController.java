@@ -55,4 +55,12 @@ public class NotificationController{
         NotificationResponse response = notificationService.updateStatus(id, status);
         return ResponseEntity.ok(response);
     }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteNotification(@PathVariable UUID id){
+
+        notificationService.deleteNotification(id);
+
+        return ResponseEntity.noContent().build();
+    }
 }
