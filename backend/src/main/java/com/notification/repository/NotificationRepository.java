@@ -123,6 +123,30 @@ public class NotificationRepository {
         return notification;
     }
 
+    public List<Notification> findByRecipient(String recipient) {
+
+        QueryResponse response = dynamoDbClient.query(
+                QueryRequest.builder()
+                        .tableName(tableName)
+                        .indexName("RecipientIndex")
+                        .keyConditionExpression("recipient = :recipient")
+                        .expressionAttributeValues(
+                                Map.of(
+                                        ":recipient",
+                                        AttributeValue.builder()
+                                                .s(recipient)
+                                                .build()
+                                )
+                        )
+                        .build()
+        );
+
+        return response.items()
+                .stream()
+                .map(this::mapToNotification)
+                .toList();
+    }
+
     private AttributeValue stringValue(String value) {
         return AttributeValue.builder().s(value).build();
     }

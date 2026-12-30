@@ -138,4 +138,13 @@ public class NotificationService {
                 notification.getCreatedAt()
         );
     }
+
+    public List<NotificationResponse> getNotificationsByRecipient(
+            String recipient) {
+
+        return notificationRepository.findByRecipient(recipient)
+                .stream()
+                .map(this::convertToResponse)
+                .toList();
+    }
 }
