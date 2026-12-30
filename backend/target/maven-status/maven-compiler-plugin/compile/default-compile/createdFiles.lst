@@ -1,9 +1,11 @@
 com/notification/model/Notification.class
+com/notification/repository/NotificationRepository.class
 com/notification/dto/NotificationResponse.class
-com/notification/service/NotificationService.class
+com/notification/config/DynamoDBConfig.class
 com/notification/model/NotificationChannel.class
 com/notification/enums/NotificationStatus.class
 com/notification/NotificationEngineApplication.class
 com/notification/exception/GlobalExceptionHandler.class
+com/notification/controllers/NotificationController.class
 com/notification/service/NotificationService$1.class
 com/notification/dto/NotificationRequest.class

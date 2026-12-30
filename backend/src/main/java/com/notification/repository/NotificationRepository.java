@@ -11,6 +11,8 @@ import software.amazon.awssdk.services.dynamodb.model.DeleteItemRequest;
 import software.amazon.awssdk.services.dynamodb.model.GetItemRequest;
 import software.amazon.awssdk.services.dynamodb.model.GetItemResponse;
 import software.amazon.awssdk.services.dynamodb.model.PutItemRequest;
+import software.amazon.awssdk.services.dynamodb.model.QueryRequest;
+import software.amazon.awssdk.services.dynamodb.model.QueryResponse;
 import software.amazon.awssdk.services.dynamodb.model.ScanRequest;
 import software.amazon.awssdk.services.dynamodb.model.ScanResponse;
 
@@ -135,6 +137,33 @@ public class NotificationRepository {
                                         ":recipient",
                                         AttributeValue.builder()
                                                 .s(recipient)
+                                                .build()
+                                )
+                        )
+                        .build()
+        );
+
+        return response.items()
+                .stream()
+                .map(this::mapToNotification)
+                .toList();
+    }
+
+    public List<Notification> findByStatus(NotificationStatus status) {
+
+        QueryResponse response = dynamoDbClient.query(
+                QueryRequest.builder()
+                        .tableName(tableName)
+                        .indexName("StatusIndex")
+                        .keyConditionExpression("#status = :status")
+                        .expressionAttributeNames(
+                                Map.of("#status", "status")
+                        )
+                        .expressionAttributeValues(
+                                Map.of(
+                                        ":status",
+                                        AttributeValue.builder()
+                                                .s(status.name())
                                                 .build()
                                 )
                         )

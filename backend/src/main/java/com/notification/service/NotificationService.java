@@ -147,4 +147,13 @@ public class NotificationService {
                 .map(this::convertToResponse)
                 .toList();
     }
+
+    public List<NotificationResponse> getNotificationsByStatus(
+            NotificationStatus status) {
+
+        return notificationRepository.findByStatus(status)
+                .stream()
+                .map(this::convertToResponse)
+                .toList();
+    }
 }

@@ -65,9 +65,18 @@ public class NotificationController{
     }
 
     @GetMapping("/recipient/{recipient}")
-    public ResponsibleEntity<List<NotificationResponse>> getByRecipient(
+    public ResponseEntity<List<NotificationResponse>> getByRecipient(
             @PathVariable String recipient) {
-        return ResponseEnity.ok(
-                notificationService.getNotificationByRequest(recipient));
+        return ResponseEntity.ok(
+                notificationService.getNotificationsByRecipient(recipient));
+    }
+
+    @GetMapping("/status/{status}")
+    public ResponseEntity<List<NotificationResponse>> getByStatus(
+            @PathVariable NotificationStatus status) {
+
+        return ResponseEntity.ok(
+                notificationService.getNotificationsByStatus(status)
+        );
     }
 }
