@@ -1,19 +1,24 @@
 package com.notification.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import software.amazon.awssdk.services.sns.SnsClient;
+import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
-import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
+import software.amazon.awssdk.services.sns.SnsClient;
 
 
 @Configuration
 public class SNSConfig {
+
+    @Value("${aws.region}")
+    private String region;
+
     @Bean
-    public SnsClient snsClient(){
+    public SnsClient snsClient(AwsCredentialsProvider awsCredentialsProvider){
         return SnsClient.builder()
-                .region(Region.AP_SOUTHEAST_2)
-                .credentialsProvider(DefaultCredentialsProvider.create()).build();
+                .region(Region.of(region))
+                .credentialsProvider(awsCredentialsProvider).build();
     }
 }
