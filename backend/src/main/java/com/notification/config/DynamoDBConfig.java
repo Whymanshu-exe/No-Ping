@@ -14,10 +14,8 @@ public class DynamoDBConfig {
     @Bean
     public DynamoDbClient dynamoDbClient() {
         return DynamoDbClient.builder()
-                .endpointOverride(java.net.URI.create("http://localhost:8000"))
-                .region(Region.AP_SOUTH_1)
-                .credentialsProvider(StaticCredentialsProvider.create(
-                        AwsBasicCredentials.create("local","local")))
+                .region(Region.AP_SOUTHEAST_2)
+                .credentialsProvider(DefaultCredentialsProvider.create())
                 .build();
 
     }
