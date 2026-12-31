@@ -69,3 +69,5 @@ classpath:/home/dev_himanshu/.m2/repository/software/amazon/awssdk/aws-core/2.31
 classpath:/home/dev_himanshu/.m2/repository/software/amazon/awssdk/metrics-spi/2.31.54/metrics-spi-2.31.54.jar	27264:1748639459000
 classpath:/home/dev_himanshu/.m2/repository/software/amazon/awssdk/json-utils/2.31.54/json-utils-2.31.54.jar	33227:1748639446000
 classpath:/home/dev_himanshu/.m2/repository/software/amazon/awssdk/endpoints-spi/2.31.54/endpoints-spi-2.31.54.jar	13170:1748639417000
+classpath:/home/dev_himanshu/.m2/repository/software/amazon/awssdk/sns/2.31.54/sns-2.31.54.jar	1217211:1748639388000
+classpath:/home/dev_himanshu/.m2/repository/software/amazon/awssdk/aws-query-protocol/2.31.54/aws-query-protocol-2.31.54.jar	69395:1748639324000

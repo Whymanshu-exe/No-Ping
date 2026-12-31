@@ -14,11 +14,13 @@ import java.util.*;
 public class NotificationService {
 
     private final NotificationRepository notificationRepository;
+    private final SNSService snsService;
 
     public NotificationService(
-            NotificationRepository notificationRepository) {
+            NotificationRepository notificationRepository,SNSService snsService) {
 
         this.notificationRepository = notificationRepository;
+        this.snsService = snsService;
     }
 
 
@@ -38,6 +40,8 @@ public class NotificationService {
         notification.setCreatedAt(LocalDateTime.now());
 
         notificationRepository.save(notification);
+        String messageId = snsService.publishNotification(notification);
+        System.out.println("SNS message ID:"+ messageId );
 
         return convertToResponse(notification);
     }
