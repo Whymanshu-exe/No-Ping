@@ -55,6 +55,10 @@ No-Ping/
 - DynamoDB Local running on `http://localhost:8000`
 - AWS CLI (optional, for creating the local table)
 
+### 0. Configure Environment
+
+Copy `backend/.env.example` to `backend/.env` and fill in your values. Spring Boot loads `backend/.env` automatically via `spring.config.import=optional:file:.env[.properties]` in `application.properties`. Leave `DYNAMODB_ENDPOINT` empty for real AWS DynamoDB; `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and optional `AWS_SESSION_TOKEN` from `.env` are used by both the DynamoDB and SNS clients when set, otherwise `DefaultCredentialsProvider` is used.
+
 ### 1. Create the DynamoDB Table
 
 The repository expects a table named `Notification` with partition key `id` and two Global Secondary Indexes: `RecipientIndex` and `StatusIndex`.
@@ -101,8 +105,11 @@ The API starts on `http://localhost:8080`.
 | --- | --- | --- |
 | `spring.application.name` | `notification-engine` | Application name |
 | `server.port` | `8080` | HTTP server port |
-| `aws.dynamodb.table` | `Notification` | DynamoDB table name read by `NotificationRepository` |
-| `aws.dynamodb.endpoint` | `http://localhost:8000` | Defined in properties; `DynamoDBConfig` currently hardcodes `http://localhost:8000`, region `ap-south-1`, and static credentials (`local` / `local`) |
+| `aws.region` | `ap-southeast-2` | From `AWS_REGION`; read by `DynamoDBConfig` and `SNSConfig` |
+| `aws.dynamodb.table` | `Notification` | From `DYNAMODB_TABLE`; read by `NotificationRepository` |
+| `aws.access-key-id`, `aws.secret-access-key`, `aws.session-token` | *(empty)* | From `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`; used by `awsCredentialsProvider()` when set, otherwise `DefaultCredentialsProvider` |
+| `aws.dynamodb.endpoint` | *(empty)* | From `DYNAMODB_ENDPOINT`; when set (e.g. `http://localhost:8000`), `DynamoDBConfig` overrides the endpoint and uses static `local` credentials; when empty, targets real AWS DynamoDB |
+| `aws.sns.topic-arn` | `arn:aws:sns:ap-southeast-2:984419530314:notification-events` | From `SNS_TOPIC_ARN`; read by `SNSService` |
 
 ## API Reference
 
@@ -192,4 +199,3 @@ curl -X DELETE http://localhost:8080/api/notifications/<id>
 ## Notes
 
 - `NotificationRequest` validates `message` with `@NotBlank`, though the current validation message text says `"Message cannot exceed 5000 characters"`.
-- `DynamoDBConfig` currently hardcodes the local endpoint, region (`ap-south-1`), and credentials (`local` / `local`) instead of reading `aws.dynamodb.endpoint` from `application.properties`.
