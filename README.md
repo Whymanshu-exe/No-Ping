@@ -1,140 +1,133 @@
 # No-Ping
 
-A notification engine backend built with Spring Boot and Amazon DynamoDB (local). It provides a REST API to create, query, transition, and delete notifications across `EMAIL`, `SMS`, and `IN_APP` channels.
+No-Ping is a small notification console and backend for creating notifications, tracking their lifecycle, and dispatching them through AWS messaging services.
 
-## Project Status
+## What Is Implemented
 
-- **Implemented:** `backend/` — Spring Boot REST API with DynamoDB persistence, request validation, status transition enforcement, and Global Secondary Index (GSI) queries.
-- **Planned / Scaffolded (currently empty):**
-  - `frontend/` — `src/App.jsx`, `src/components/`, `src/pages/`
-  - `lambda/` — `email-worker/`, `sms-worker/`, `inapp-worker/`
-  - `infra/terraform/main.tf`
-  - `docs/api.md`, `docs/architecture.md`
+- **Backend (`backend/`)**: Spring Boot REST API for creating, listing, querying, updating, and deleting notifications in DynamoDB. On create, it stores a `PENDING` notification and publishes the notification payload to an SNS topic.
+- **Frontend (`frontend/`)**: React/Vite operations console for viewing notifications, filtering by status/recipient/ID, creating notifications, inspecting details, and triggering status actions through the API.
+- **Lambda workers (`lambda-workers/`)**: SQS-triggered Java Lambda handlers for `EMAIL`, `SMS`, and `IN_APP` channels. Workers claim notifications in DynamoDB and update status based on delivery outcome.
+- **Infra (`infra/terraform/`)**: placeholder only (`main.tf` is empty).
 
-## Tech Stack
+## Architecture
 
-- **Java:** 21
-- **Framework:** Spring Boot 4.2.1 (`spring-boot-starter-web`, `spring-boot-starter-validation`)
-- **Database:** Amazon DynamoDB via AWS SDK v2 (`software.amazon.awssdk:dynamodb:2.31.54`)
-- **Build Tool:** Maven
+```mermaid
+flowchart LR
+    U[User] --> FE[React Console\nfrontend/]
+    FE -->|HTTP /api/notifications| API[Spring Boot API\nbackend/]
 
-## Project Structure
+    API -->|Put/Get/Update/Query| DDB[(DynamoDB\nNotification table)]
+    API -->|Publish notification JSON| SNS[SNS Topic\nnotification-events]
 
-```text
-No-Ping/
-├── backend/
-│   ├── pom.xml
-│   └── src/main/
-│       ├── java/com/notification/
-│       │   ├── NotificationEngineApplication.java
-│       │   ├── config/DynamoDBConfig.java
-│       │   ├── controllers/NotificationController.java
-│       │   ├── dto/
-│       │   │   ├── NotificationRequest.java
-│       │   │   └── NotificationResponse.java
-│       │   ├── enums/NotificationStatus.java
-│       │   ├── exception/GlobalExceptionHandler.java
-│       │   ├── model/
-│       │   │   ├── Notification.java
-│       │   │   └── NotificationChannel.java
-│       │   ├── repository/NotificationRepository.java
-│       │   └── service/NotificationService.java
-│       └── resources/application.properties
-├── docs/          # Empty placeholders (api.md, architecture.md)
-├── frontend/      # Empty placeholder
-├── infra/         # Empty placeholder (terraform/main.tf)
-└── lambda/        # Empty worker directories (email, sms, inapp)
+    SNS -->|fanout subscription| QEmail[SQS queue: email]
+    SNS -->|fanout subscription| QSms[SQS queue: sms]
+    SNS -->|fanout subscription| QInApp[SQS queue: in-app]
+
+    QEmail --> LEmail[Lambda\nEmail worker]
+    QSms --> LSms[Lambda\nSMS worker]
+    QInApp --> LInApp[Lambda\nIn-app worker]
+
+    LEmail -->|claim/update status| DDB
+    LSms -->|claim/update status| DDB
+    LInApp -->|claim/update status| DDB
+    LEmail -->|send email| SES[Amazon SES]
 ```
 
-## Getting Started
+### Runtime Flow
 
-### Prerequisites
+1. The console (or any client) calls `POST /api/notifications`.
+2. The backend validates the request, creates a notification with status `PENDING`, saves it to DynamoDB, and publishes the serialized notification to SNS.
+3. SNS fans out the message to channel-specific SQS subscriptions/queues (deployment wiring).
+4. A Lambda worker consumes SQS messages, parses the SNS envelope, validates the payload, and conditionally claims the record in DynamoDB (`PENDING`/`FAILED` -> `PROCESSING`).
+5. The worker performs the channel action and writes the final status (`SENT` or `FAILED`) back to DynamoDB. The frontend reads status via the API.
 
-- Java 21
-- Maven
-- DynamoDB Local running on `http://localhost:8000`
-- AWS CLI (optional, for creating the local table)
+## Technology Stack
 
-### 0. Configure Environment
+| Area | Technology |
+| --- | --- |
+| Backend | Java 21, Spring Boot 4.2.1, Spring Web, Spring Validation |
+| Data | Amazon DynamoDB (AWS SDK v2) |
+| Messaging | Amazon SNS (publish), Amazon SQS (worker trigger) |
+| Workers | AWS Lambda Java 21, AWS Lambda SQS events, Jackson |
+| Email delivery | Amazon SES v2 (email worker) |
+| Frontend | React 18, Vite 6 |
+| Build tools | Maven (backend/workers), npm (frontend) |
+| IaC | Terraform placeholder (`infra/terraform`) |
 
-Copy `backend/.env.example` to `backend/.env` and fill in your values. Spring Boot loads `backend/.env` automatically via `spring.config.import=optional:file:.env[.properties]` in `application.properties`. Leave `DYNAMODB_ENDPOINT` empty for real AWS DynamoDB; `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and optional `AWS_SESSION_TOKEN` from `.env` are used by both the DynamoDB and SNS clients when set, otherwise `DefaultCredentialsProvider` is used.
+## AWS Services Used
 
-### 1. Create the DynamoDB Table
+| Service | How it is used in this project |
+| --- | --- |
+| DynamoDB | Stores notification records (`Notification` table) and supports lookup by `id`, `recipient` (GSI), and `status` (GSI). Workers also use conditional updates for claiming/updating status. |
+| SNS | Backend publishes the created notification JSON to a topic (`aws.sns.topic-arn`). |
+| SQS | Intended per-channel delivery queues subscribed to the SNS topic; Lambda workers consume `SQSEvent` records. |
+| Lambda | Channel workers (`email-worker`, `sms-worker`, `inapp-worker`) process SQS messages. |
+| SES | Email worker sends mail via SES v2 (`SES_FROM_EMAIL`). |
+| IAM / CloudWatch | Expected for Lambda execution permissions and logs in AWS deployment (not defined in this repo's Terraform). |
 
-The repository expects a table named `Notification` with partition key `id` and two Global Secondary Indexes: `RecipientIndex` and `StatusIndex`.
+## SNS Fanout
 
-```bash
-aws dynamodb create-table \
-  --endpoint-url http://localhost:8000 \
-  --region ap-south-1 \
-  --table-name Notification \
-  --attribute-definitions \
-    AttributeName=id,AttributeType=S \
-    AttributeName=recipient,AttributeType=S \
-    AttributeName=status,AttributeType=S \
-  --key-schema AttributeName=id,KeyType=HASH \
-  --global-secondary-indexes '[
-    {
-      "IndexName": "RecipientIndex",
-      "KeySchema": [{"AttributeName": "recipient", "KeyType": "HASH"}],
-      "Projection": {"ProjectionType": "ALL"}
-    },
-    {
-      "IndexName": "StatusIndex",
-      "KeySchema": [{"AttributeName": "status", "KeyType": "HASH"}],
-      "Projection": {"ProjectionType": "ALL"}
-    }
-  ]' \
-  --billing-mode PAY_PER_REQUEST
+The backend publish path is intentionally simple:
+
+```java
+PublishRequest request = PublishRequest.builder()
+        .topicArn(topicArn)
+        .message(objectMapper.writeValueAsString(notification))
+        .build();
+snsClient.publish(request);
 ```
 
-### 2. Run the Backend
+- The backend publishes the **full notification JSON** as the SNS message body.
+- No SNS message attributes are added by the current code.
+- **Fanout** is achieved by subscribing multiple SQS queues to the same SNS topic (one queue per channel). Each subscription receives a copy of the published message.
+- Channel-specific routing/filter policy is an infrastructure concern; this repository does not contain Terraform/IaC for the topic, subscriptions, filters, or queues. The worker handlers still validate the `channel` field defensively.
 
-```bash
-cd backend
-mvn spring-boot:run
-```
+## How Lambda Consumes SQS Messages
 
-The API starts on `http://localhost:8080`.
+All workers implement `RequestHandler<SQSEvent, SQSBatchResponse>` and use partial batch failure reporting:
 
-### Configuration
+1. **Batch handling**: iterate SQS records; on per-record exception, log and add the record's `messageId` to `SQSBatchResponse` failures (so only failed records are retried by SQS/Lambda).
+2. **Envelope parsing**: parse record body JSON. If it looks like an SNS envelope (`Message` field present), parse the inner `Message` string as the notification payload.
+3. **Validation**: require `id`, `recipient`, `message` (and `subject` for email), validate UUID, and ensure `channel` matches the worker.
+4. **Claim**: DynamoDB conditional update sets status to `PROCESSING` only when current status is `PENDING` or `FAILED`. This prevents duplicate processing.
+5. **Channel action / status update**:
+   - **Email**: send via SES. On success mark `SENT`. On SES 4xx mark `FAILED`. On other delivery errors keep `PROCESSING` and throw (to avoid duplicate send) so SQS can retry.
+   - **SMS**: no provider integration; marks notification `FAILED` and logs.
+   - **In-app**: marks `SENT` (DynamoDB record is the in-app notification). If already `PROCESSING`, it attempts recovery to `SENT`.
+6. **Idempotency guard**: if status is already `SENT`/`PROCESSING` (or recovered per worker rules), the worker skips re-sending.
 
-`backend/src/main/resources/application.properties`:
+## API Documentation
 
-| Property | Default | Notes |
-| --- | --- | --- |
-| `spring.application.name` | `notification-engine` | Application name |
-| `server.port` | `8080` | HTTP server port |
-| `aws.region` | `ap-southeast-2` | From `AWS_REGION`; read by `DynamoDBConfig` and `SNSConfig` |
-| `aws.dynamodb.table` | `Notification` | From `DYNAMODB_TABLE`; read by `NotificationRepository` |
-| `aws.access-key-id`, `aws.secret-access-key`, `aws.session-token` | *(empty)* | From `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`; used by `awsCredentialsProvider()` when set, otherwise `DefaultCredentialsProvider` |
-| `aws.dynamodb.endpoint` | *(empty)* | From `DYNAMODB_ENDPOINT`; when set (e.g. `http://localhost:8000`), `DynamoDBConfig` overrides the endpoint and uses static `local` credentials; when empty, targets real AWS DynamoDB |
-| `aws.sns.topic-arn` | `arn:aws:sns:ap-southeast-2:984419530314:notification-events` | From `SNS_TOPIC_ARN`; read by `SNSService` |
+Base path: `/api/notifications` (frontend dev server proxies `/api` to `http://localhost:8080`).
 
-## API Reference
-
-Base path: `/api/notifications`
-
-| Method | Endpoint | Description | Success Status |
+| Method | Endpoint | Description | Success |
 | --- | --- | --- | --- |
-| `POST` | `/api/notifications` | Create a new notification (`PENDING`) | `201 Created` |
-| `GET` | `/api/notifications` | List all notifications (paginated DynamoDB scan) | `200 OK` |
-| `GET` | `/api/notifications/{id}` | Get a notification by UUID | `200 OK` |
-| `GET` | `/api/notifications/recipient/{recipient}` | Query notifications by recipient (`RecipientIndex`) | `200 OK` |
-| `GET` | `/api/notifications/status/{status}` | Query notifications by status (`StatusIndex`) | `200 OK` |
-| `PATCH` | `/api/notifications/{id}/status?status={status}` | Update notification status | `200 OK` |
-| `DELETE` | `/api/notifications/{id}` | Delete a notification by UUID | `204 No Content` |
+| `POST` | `/api/notifications` | Create notification (`PENDING`, publishes to SNS) | `201 Created` |
+| `GET` | `/api/notifications` | List notifications (DynamoDB scan) | `200 OK` |
+| `GET` | `/api/notifications/{id}` | Get by UUID | `200 OK` |
+| `GET` | `/api/notifications/recipient/{recipient}` | Query by exact recipient | `200 OK` |
+| `GET` | `/api/notifications/status/{status}` | Query by status | `200 OK` |
+| `PATCH` | `/api/notifications/{id}/status?status={status}` | Transition status | `200 OK` |
+| `DELETE` | `/api/notifications/{id}` | Delete by UUID | `204 No Content` |
 
-### Request Body (`POST /api/notifications`)
+### Create Request
 
-| Field | Type | Validation |
-| --- | --- | --- |
-| `recipient` | `string` | Required, must not be blank |
-| `channel` | `EMAIL` \| `SMS` \| `IN_APP` | Required |
-| `subject` | `string` | Optional, max 150 characters |
-| `message` | `string` | Required, must not be blank |
+```json
+{
+  "recipient": "user@example.com",
+  "channel": "EMAIL",
+  "subject": "Welcome",
+  "message": "Thanks for signing up."
+}
+```
 
-### Response Body
+Validation:
+- `recipient`: required, non-blank
+- `channel`: required, one of `EMAIL | SMS | IN_APP`
+- `subject`: optional, max 150 chars
+- `message`: required, non-blank
+
+### Response
 
 ```json
 {
@@ -150,52 +143,132 @@ Base path: `/api/notifications`
 
 ### Status Transitions
 
-`NotificationService` enforces the following state machine:
-
 ```mermaid
 stateDiagram-v2
+    [*] --> PENDING
     PENDING --> PROCESSING
     PROCESSING --> SENT
     PROCESSING --> FAILED
-    FAILED --> PROCESSING
+    FAILED --> PROCESSING: retry
+    SENT --> [*]
 ```
 
-`SENT` is terminal. Any other transition returns `409 Conflict`.
+Invalid transitions return `409 Conflict`.
 
-### Error Responses
+### Errors
 
-| HTTP Status | Trigger | Body Format |
+| Status | When | Body |
 | --- | --- | --- |
-| `400 Bad Request` | Request validation failure | `{ "<field>": "<message>" }` |
-| `404 Not Found` | Notification ID not found | `{ "error": "Notification not found" }` |
-| `409 Conflict` | Invalid status transition | `{ "error": "Invalid status transition: <from> -> <to>" }` |
+| `400` | Validation failure | `{ "<field>": "<message>" }` |
+| `404` | Notification not found | `{ "error": "Notification not found" }` |
+| `409` | Invalid status transition | `{ "error": "Invalid status transition: <from> -> <to>" }` |
 
-### Quick `curl` Examples
+More detail: [`docs/api.md`](docs/api.md).
+
+## Setup Instructions
+
+### Prerequisites
+
+- Java 21
+- Maven
+- Node.js + npm (for frontend)
+- DynamoDB Local or AWS DynamoDB
+- AWS credentials/config for SNS/SES/Lambda paths as needed
+
+### 1. Configure backend environment
+
+Copy and edit the backend env file:
 
 ```bash
-# Create a notification
-curl -X POST http://localhost:8080/api/notifications \
-  -H "Content-Type: application/json" \
-  -d '{
-    "recipient": "user@example.com",
-    "channel": "EMAIL",
-    "subject": "Hello",
-    "message": "Test notification"
-  }'
-
-# Query by recipient
-curl http://localhost:8080/api/notifications/recipient/user@example.com
-
-# Query by status
-curl http://localhost:8080/api/notifications/status/PENDING
-
-# Transition status
-curl -X PATCH "http://localhost:8080/api/notifications/<id>/status?status=PROCESSING"
-
-# Delete a notification
-curl -X DELETE http://localhost:8080/api/notifications/<id>
+cp backend/.env.example backend/.env
 ```
 
-## Notes
+Relevant properties (`backend/src/main/resources/application.properties`):
 
-- `NotificationRequest` validates `message` with `@NotBlank`, though the current validation message text says `"Message cannot exceed 5000 characters"`.
+| Property | Default / Env | Notes |
+| --- | --- | --- |
+| `server.port` | `8080` | API port |
+| `aws.region` | `${AWS_REGION:ap-southeast-2}` | Used by DynamoDB/SNS clients |
+| `aws.access-key-id` | `${AWS_ACCESS_KEY_ID:}` | Optional static credentials |
+| `aws.secret-access-key` | `${AWS_SECRET_ACCESS_KEY:}` | Optional static credentials |
+| `aws.session-token` | `${AWS_SESSION_TOKEN:}` | Optional session token |
+| `aws.dynamodb.table` | `${DYNAMODB_TABLE:Notification}` | DynamoDB table name |
+| `aws.dynamodb.endpoint` | `${DYNAMODB_ENDPOINT:}` | Set for DynamoDB Local (e.g. `http://localhost:8000`); empty for real AWS |
+| `aws.sns.topic-arn` | `${SNS_TOPIC_ARN:...}` | SNS topic ARN used on create |
+
+### 2. Create DynamoDB table (local example)
+
+```bash
+aws dynamodb create-table \
+  --endpoint-url http://localhost:8000 \
+  --region ap-southeast-2 \
+  --table-name Notification \
+  --attribute-definitions \
+    AttributeName=id,AttributeType=S \
+    AttributeName=recipient,AttributeType=S \
+    AttributeName=status,AttributeType=S \
+  --key-schema AttributeName=id,KeyType=HASH \
+  --global-secondary-indexes '[
+    {"IndexName":"RecipientIndex","KeySchema":[{"AttributeName":"recipient","KeyType":"HASH"}],"Projection":{"ProjectionType":"ALL"}},
+    {"IndexName":"StatusIndex","KeySchema":[{"AttributeName":"status","KeyType":"HASH"}],"Projection":{"ProjectionType":"ALL"}}
+  ]' \
+  --billing-mode PAY_PER_REQUEST
+```
+
+### 3. Run backend
+
+```bash
+cd backend
+mvn spring-boot:run
+```
+
+API: `http://localhost:8080/api/notifications`
+
+### 4. Run frontend
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Vite serves the console (default `http://localhost:5173`) and proxies `/api` to `http://localhost:8080`.
+
+### 5. Build Lambda workers
+
+```bash
+cd lambda-workers/email-worker && mvn package
+cd ../sms-worker && mvn package
+cd ../inapp-worker && mvn package
+```
+
+Worker environment variables:
+- Common: `AWS_REGION`, `DYNAMODB_TABLE`
+- Email worker: `SES_FROM_EMAIL` (required)
+
+## Screenshots of AWS Integrations
+
+No AWS Console screenshots are committed to this repository. For project documentation/demo evidence, capture:
+
+- SNS topic and SQS subscriptions (fanout)
+- SQS queues (email/sms/in-app) and Lambda event source mappings
+- Lambda function configurations/environment variables
+- DynamoDB `Notification` table/items showing status transitions
+- CloudWatch logs for a processed message
+
+Suggested location if added later: `docs/screenshots/`.
+
+## What Isn't Implemented / Scope Notes
+
+- **SMS provider integration not completed**: SMS worker validates/claims the message but intentionally marks it `FAILED` ("SMS provider is not configured").
+- **No production deployment**: no deployed environment, CI/CD pipeline, or runnable Terraform infrastructure (`infra/terraform/main.tf` is empty).
+- **No production authentication or multi-tenancy**: API is unauthenticated; no users/tenants/authorization boundaries.
+- **No production-grade retry/recovery implementation**: relies on basic DynamoDB conditional claims and SQS/Lambda retry behavior; no DLQ/redrive configuration in code, no outbox, no deduplication store, no rate limiting, no scheduled recovery worker.
+- **SNS routing is not fully defined in code/IaC**: backend publishes message body only (no message attributes/filter policy setup in repo).
+- **Email delivery constraints**: SES requires verified identities/configuration; worker keeps uncertain non-4xx SES failures as `PROCESSING` to avoid duplicate sends (manual/operator handling may be needed).
+- **Local/dev rough edges**: `GET /api/notifications` performs a DynamoDB scan; CORS is not explicitly configured; frontend "New notification" button label is visual only (behavior unchanged).
+
+## Docs
+
+- [API reference](docs/api.md)
+- [Architecture notes](docs/architecture.md)
