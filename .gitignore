@@ -1,2 +1,17 @@
 .vscode/
 /backend/.env
+
+# Local environment files and AWS credentials
+**/.env
+**/.env.*
+!**/.env.example
+**/.aws/
+**/credentials
+**/credentials.*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Maven build artifacts
+**/target/
