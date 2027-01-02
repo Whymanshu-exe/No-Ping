@@ -246,18 +246,6 @@ Worker environment variables:
 - Common: `AWS_REGION`, `DYNAMODB_TABLE`
 - Email worker: `SES_FROM_EMAIL` (required)
 
-## Screenshots of AWS Integrations
-
-No AWS Console screenshots are committed to this repository. For project documentation/demo evidence, capture:
-
-- SNS topic and SQS subscriptions (fanout)
-- SQS queues (email/sms/in-app) and Lambda event source mappings
-- Lambda function configurations/environment variables
-- DynamoDB `Notification` table/items showing status transitions
-- CloudWatch logs for a processed message
-
-Suggested location if added later: `docs/screenshots/`.
-
 ## What Isn't Implemented / Scope Notes
 
 - **SMS provider integration not completed**: SMS worker validates/claims the message but intentionally marks it `FAILED` ("SMS provider is not configured").

@@ -143,5 +143,5 @@ Workers use AWS Lambda's SQS trigger model with partial batch response:
 ## Scope / Deployment Reality
 
 - Terraform is a placeholder (`infra/terraform/main.tf` is empty).
-- No screenshots are committed; see `docs/screenshots/README.md`.
+- No AWS Console screenshots are included in this repository.
 - No auth, multi-tenancy, DLQ/redrive config, outbox, or production monitoring/runbooks are included.
